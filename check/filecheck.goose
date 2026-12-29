@@ -544,6 +544,65 @@ fn parse_check_directives(
     return rules.len > 0;
 }
 
+const FILECHECK_INPUT_TAIL_LINES: i64         = 40;
+const FILECHECK_INPUT_PREFIX:     const u8[:] = "FileCheck input (";
+
+// Appends the last lines of `output_stream` with 1-based line numbers and the
+// position where the failed search began.
+fn append_filecheck_context(
+    out_diag:       u8[>..]&,
+    output_stream:  const u8[:],
+    in_lines_start: const i64[:],
+    in_lines_end:   const i64[:],
+    search_line:    i64,
+    search_col:     i64 = -1,
+) {
+    let total = in_lines_start.len;
+    let disp_line = if search_line >= 0 { search_line + 1 } else { 1 };
+
+    out_diag.append(FILECHECK_INPUT_PREFIX);
+    if total == 0 {
+        out_diag.append("empty; search started at line ");
+        format(out_diag, disp_line);
+        if search_col >= 0 {
+            out_diag.append(", col ");
+            format(out_diag, search_col + 1);
+        }
+        out_diag.append("):\n(empty)\n");
+        return;
+    }
+
+    let first_line = max(0, total - FILECHECK_INPUT_TAIL_LINES);
+    if first_line > 0 {
+        out_diag.append("last ");
+        format(out_diag, total - first_line);
+        out_diag.append(" of ");
+        format(out_diag, total);
+        out_diag.append(" lines");
+    } else {
+        format(out_diag, total);
+        out_diag.append(if total == 1 { " line" } else { " lines" });
+    }
+    out_diag.append("; search started at line ");
+    format(out_diag, disp_line);
+    if search_col >= 0 {
+        out_diag.append(", col ");
+        format(out_diag, search_col + 1);
+    }
+    if search_line >= total {
+        out_diag.append(" (end of input)");
+    }
+    out_diag.append("):\n");
+
+    for i in first_line..total {
+        out_diag.append(if i == search_line { "> " } else { "  " });
+        format(out_diag, i + 1);
+        out_diag.append(": ");
+        out_diag.append(output_stream[in_lines_start[i]..in_lines_end[i]]);
+        out_diag.push('\n');
+    }
+}
+
 // Executes FileCheck verification over output stream using parsed rules.
 fn run_filecheck(
     output_stream: const u8[:],
@@ -634,6 +693,7 @@ fn run_filecheck(
                 out_diag.append(": expected label '");
                 out_diag.append(pat);
                 out_diag.append("' not found in stream\n");
+                append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], in_idx);
                 return false;
             }
 
@@ -661,6 +721,7 @@ fn run_filecheck(
                 out_diag.append(": pattern '");
                 out_diag.append(pat);
                 out_diag.append("' not found within current section\n");
+                append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], in_idx);
                 return false;
             }
 
@@ -677,6 +738,7 @@ fn run_filecheck(
                 out_diag.append(": reached end of section/input, expected '");
                 out_diag.append(pat);
                 out_diag.append("'\n");
+                append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], next_target);
                 return false;
             }
 
@@ -692,6 +754,7 @@ fn run_filecheck(
                 out_diag.append("'\n  Actual: '");
                 out_diag.append(l_str);
                 out_diag.append("'\n");
+                append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], next_target);
                 return false;
             }
 
@@ -705,6 +768,7 @@ fn run_filecheck(
                 out_diag.append("-SAME] FAILED on line ");
                 format(out_diag, rule.line_no);
                 out_diag.append(": no previous line to match against\n");
+                append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], max(0, last_matched_line), last_matched_col);
                 return false;
             }
 
@@ -721,6 +785,7 @@ fn run_filecheck(
                 out_diag.append("' after previous match\n  Actual remainder: '");
                 out_diag.append(search_slice);
                 out_diag.append("'\n");
+                append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], last_matched_line, last_matched_col);
                 return false;
             }
             last_matched_col += sub_end_col;
@@ -732,6 +797,7 @@ fn run_filecheck(
                 out_diag.append("-EMPTY] FAILED on line ");
                 format(out_diag, rule.line_no);
                 out_diag.append(": reached end of section/input, expected empty line\n");
+                append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], next_target);
                 return false;
             }
 
@@ -744,6 +810,7 @@ fn run_filecheck(
                 out_diag.append(": expected empty line, got: '");
                 out_diag.append(l_str);
                 out_diag.append("'\n");
+                append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], next_target);
                 return false;
             }
 
@@ -820,6 +887,7 @@ fn run_filecheck(
                     out_diag.append(":\n  '");
                     out_diag.append(full_line);
                     out_diag.append("'\n");
+                    append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], last_matched_line, last_matched_col);
                     return false;
                 }
             }
@@ -840,6 +908,7 @@ fn run_filecheck(
                     out_diag.append(":\n  '");
                     out_diag.append(l_str);
                     out_diag.append("'\n");
+                    append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], in_idx);
                     return false;
                 }
                 chk_i += 1;
@@ -894,6 +963,7 @@ fn run_filecheck(
                     out_diag.append(": pattern '");
                     out_diag.append(d_pat);
                     out_diag.append("' not found in DAG block\n");
+                    append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], in_idx);
                     return false;
                 }
 
@@ -932,6 +1002,7 @@ fn run_filecheck(
                 out_diag.append("', found ");
                 format(out_diag, found_count);
                 out_diag.append("\n");
+                append_filecheck_context(out_diag, output_stream, in_lines_start[..], in_lines_end[..], in_idx);
                 return false;
             }
 

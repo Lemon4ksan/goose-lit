@@ -165,6 +165,50 @@ fn main() {
         print("FAIL label_isolation: pattern from Beta matched in Alpha!");
         return;
     }
+    assert(crap::slice_contains(diag7[..], "FileCheck input ("));
+    assert(crap::slice_contains(diag7[..], "search started at line 2"));
+
+    // 8. Failure tail is capped at the last 40 lines and reports search-start line
+    var long_output: u8[>..] = [];
+    for i in 1..56 {
+        long_output.append("row-");
+        format(long_output, i);
+        long_output.push('\n');
+    }
+    var diag8: u8[>..] = [];
+    let ok8 = lit::run_filecheck(long_output[..], "// CHECK: row-5\n// CHECK: absent-early\n", "CHECK", diag8);
+    assert(!ok8);
+    assert(crap::slice_contains(diag8[..], "FileCheck input (last 40 of 55 lines; search started at line 6):"));
+    assert(!crap::slice_contains(diag8[..], "15: row-15"));
+    assert(crap::slice_contains(diag8[..], "  16: row-16"));
+    assert(crap::slice_contains(diag8[..], "  55: row-55"));
+
+    // 9. When search starts inside the last 40 lines, mark that line with '>'
+    var diag9: u8[>..] = [];
+    let ok9 = lit::run_filecheck(long_output[..], "// CHECK: row-50\n// CHECK: absent-late\n", "CHECK", diag9);
+    assert(!ok9);
+    assert(crap::slice_contains(diag9[..], "FileCheck input (last 40 of 55 lines; search started at line 51):"));
+    assert(crap::slice_contains(diag9[..], "> 51: row-51"));
+
+    // 10. CHECK-SAME failure includes the 1-based starting column
+    var diag10: u8[>..] = [];
+    let ok10 = lit::run_filecheck("alpha beta\n", "// CHECK: alpha\n// CHECK-SAME: gamma\n", "CHECK", diag10);
+    assert(!ok10);
+    assert(crap::slice_contains(diag10[..], "search started at line 1, col 6):"));
+    assert(crap::slice_contains(diag10[..], "> 1: alpha beta"));
+
+    // 11. CHECK-NEXT past end of input labels EOF
+    var diag11: u8[>..] = [];
+    let ok11 = lit::run_filecheck("one\ntwo\n", "// CHECK: two\n// CHECK-NEXT: three\n", "CHECK", diag11);
+    assert(!ok11);
+    assert(crap::slice_contains(diag11[..], "search started at line 3 (end of input)):"));
+
+    // 12. Empty input still prints header and search-start line
+    var diag12: u8[>..] = [];
+    let ok12 = lit::run_filecheck("", "// CHECK: anything\n", "CHECK", diag12);
+    assert(!ok12);
+    assert(crap::slice_contains(diag12[..], "FileCheck input (empty; search started at line 1):"));
+    assert(crap::slice_contains(diag12[..], "(empty)"));
 
     print("FileCheck self-test passed!");
 }

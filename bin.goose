@@ -75,7 +75,22 @@ fn handle_inspect(target: const u8[:], is_simd: bool, simd_byte: u8, offset: i64
     return 0;
 }
 
-fn handle_filecheck(file_arg: const u8[:], prefix_arg: const u8[:]) -> i32 {
+// Reads standard input and copies each chunk to `spill_path`, so the runner can show it after a timeout.
+fn read_filecheck_input(out: u8[>..]&, spill_path: const u8[:]) {
+    if spill_path.len == 0 {
+        read_stdin(out);
+        return;
+    }
+    var chunk: u8[4096] = [0; 4096];
+    while true {
+        let n = crap::native_read_stdin_chunk(chunk[..]);
+        guard n > 0 && n <= chunk.len else { break; }
+        out.append(chunk[..n]);
+        append_file(spill_path, chunk[..n]);
+    }
+}
+
+fn handle_filecheck(file_arg: const u8[:], prefix_arg: const u8[:], spill_path: const u8[:]) -> i32 {
     guard file_arg.len > 0 else {
         write_stdout("Error: filecheck requires a test source file\n");
         return 1;
@@ -91,7 +106,7 @@ fn handle_filecheck(file_arg: const u8[:], prefix_arg: const u8[:]) -> i32 {
 
     // Read full standard input
     var input_buf: u8[>..] = [];
-    read_stdin(input_buf);
+    read_filecheck_input(input_buf, spill_path);
 
     var diag: u8[>..] = [];
     let ok = lit::run_filecheck(input_buf[..], test_src[..], prefix_arg, diag);
@@ -556,10 +571,18 @@ fn main() {
             prefix_buf.append("CHECK");
         }
         var file_target: const u8[:] = "";
+        var spill_path:  const u8[:] = "";
         var idx:         i64         = 2;
         while idx < all_args.len {
             let a = all_args[idx];
-            if a == "--prefix" || a == "-prefix" {
+            if a == "--spill" {
+                guard idx + 1 < all_args.len else {
+                    write_stdout("Error: --spill requires a file path\n");
+                    exit(2);
+                }
+                spill_path = all_args[idx + 1];
+                idx++;
+            } else if a == "--prefix" || a == "-prefix" {
                 guard idx + 1 < all_args.len else {
                     write_stdout("Error: --prefix requires a prefix string\n");
                     exit(2);
@@ -587,7 +610,7 @@ fn main() {
             write_stdout("Error: filecheck requires a test source file\n");
             exit(2);
         }
-        let rc = handle_filecheck(file_target, prefix_buf[..]);
+        let rc = handle_filecheck(file_target, prefix_buf[..], spill_path);
         exit(rc);
     }
 
