@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/Lemon4ksan/goose-lit/compare/v0.1.0...v0.1.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **ci:** add macOS arm64 CI, release binaries, and platform prerequisites ([34e5272](https://github.com/Lemon4ksan/goose-lit/commit/34e52721604e052d809e01c75beeb25392150f3f))
+* **lit:** show the output a failed or timed-out check read ([#6](https://github.com/Lemon4ksan/goose-lit/issues/6)) ([6ae32cb](https://github.com/Lemon4ksan/goose-lit/commit/6ae32cbf0a2d4715d3cdefb44e52277bbb3eafdb))
+
 ## 0.1.0 (2026-11-27)
 
 
