@@ -17,7 +17,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <io.h>
 #else
+#include <errno.h>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <sys/stat.h>
@@ -886,6 +888,21 @@ GCRAP_WEAK int32_t crap_exec_argv_nul_to_file(crap_bytes_ro argv_nul, crap_bytes
             }
         }
         nanosleep(&sleep_ts, NULL);
+    }
+#endif
+}
+
+// Reads whatever standard input has available, without waiting for a full buffer.
+GCRAP_WEAK int64_t crap_read_stdin_chunk(crap_bytes_rw out) {
+    if (!out.data || out.len <= 0) return -1;
+    size_t want = out.len > 65536 ? 65536 : (size_t)out.len;
+#ifdef _WIN32
+    return (int64_t)_read(0, out.data, (unsigned int)want);
+#else
+    for (;;) {
+        ssize_t n = read(STDIN_FILENO, out.data, want);
+        if (n < 0 && errno == EINTR) continue;
+        return (int64_t)n;
     }
 #endif
 }

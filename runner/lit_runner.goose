@@ -312,9 +312,10 @@ fn resolve_lit_shim_path(prog: const u8[:], shim_file: const u8[:], out: u8[>..]
 // %prof_hook  -> path to goose-lit/shim/prof_hook.h
 // %fuzz_driver -> path to goose-lit/shim/fuzz_driver.c
 fn substitute_lit_command(
-    raw_cmd:   const u8[:],
-    file_path: const u8[:],
-    out_cmd:   u8[>..]&,
+    raw_cmd:    const u8[:],
+    file_path:  const u8[:],
+    out_cmd:    u8[>..]&,
+    spill_path: const u8[:] = "",
 ) {
     let os_id = crap::native_host_os();
     var dir_path:    u8[>..] = [];
@@ -393,6 +394,11 @@ fn substitute_lit_command(
                     out_cmd.append(prog[..]);
                     out_cmd.push('"');
                     out_cmd.append(" filecheck");
+                    if spill_path.len > 0 {
+                        out_cmd.append(" --spill \"");
+                        out_cmd.append(spill_path);
+                        out_cmd.push('"');
+                    }
                     i = j;
                     continue;
                 } else if tok == "%not" {
@@ -501,6 +507,37 @@ fn is_test_candidate(path: const u8[:], name: const u8[:]) -> bool {
     return false;
 }
 
+const FILECHECK_INPUT_HEADER: const u8[:] = "FileCheck input:\n";
+
+// Appends a labelled block of captured output, ending it with a newline.
+fn append_output_block(out: u8[>..]&, header: const u8[:], data: const u8[:]) {
+    out.append(header);
+    if data.len == 0 {
+        out.append("(empty)\n");
+        return;
+    }
+    out.append(data);
+    if !crap::slice_ends_with(data, "\n") {
+        out.push('\n');
+    }
+}
+
+// Appends the input FileCheck had read and the output the command wrote.
+fn append_run_output(out: u8[>..]&, spill_path: const u8[:], run_out: const u8[:]) {
+    var spilled: u8[>..] = [];
+    if spill_path.len > 0 && file_exists(spill_path) && !crap::slice_contains(run_out, FILECHECK_INPUT_HEADER) {
+        read_file(spill_path, spilled);
+    }
+    if spilled.len > 0 {
+        append_output_block(out, FILECHECK_INPUT_HEADER, spilled[..]);
+    }
+    if run_out.len > 0 {
+        out.append("Output:\n");
+        out.append(run_out);
+        out.append("\n");
+    }
+}
+
 // Executes all // RUN: directives in a single test file.
 fn run_single_lit_test_with_timeout(
     file_path:           const u8[:],
@@ -602,8 +639,12 @@ fn run_single_lit_test_with_timeout(
     var timed_out = false;
     let clamped_sec = min(timeout_sec, 2147483);
     let timeout_ms: i32 = if clamped_sec > 0 { (clamped_sec * 1000) as! i32 } else { 0 };
-    var cmd:     u8[>..] = [];
-    var run_out: u8[>..] = [];
+    var cmd:      u8[>..] = [];
+    var exec_cmd: u8[>..] = [];
+    var run_out:  u8[>..] = [];
+
+    var spill: u8[..128] = [];
+    crap::build_cmd_capture_path(spill);
 
     for &d in directives {
         res.total_runs += 1;
@@ -630,8 +671,14 @@ fn run_single_lit_test_with_timeout(
             write_stdout("\n");
         }
 
+        exec_cmd.clear();
+        substitute_lit_command(d.command[..], file_path, exec_cmd, spill[..]);
+        if file_exists(spill[..]) {
+            delete_file(spill[..]);
+        }
+
         run_out.clear();
-        let rc = crap::exec_capture_timeout(cmd[..], timeout_ms, run_out);
+        let rc = crap::exec_capture_timeout(exec_cmd[..], timeout_ms, run_out);
 
         if rc == 124 && timeout_ms > 0 && crap::native_last_exec_timed_out() != 0 {
             timed_out = true;
@@ -648,6 +695,7 @@ fn run_single_lit_test_with_timeout(
             res.diag.append(":\n  $ ");
             res.diag.append(cmd[..]);
             res.diag.append("\n");
+            append_run_output(res.diag, spill[..], run_out[..]);
             break;
         } else if rc != 0 {
             res.passed = false;
@@ -663,13 +711,13 @@ fn run_single_lit_test_with_timeout(
             res.diag.append(":\n  $ ");
             res.diag.append(cmd[..]);
             res.diag.append("\n");
-            if run_out.len > 0 {
-                res.diag.append("Output:\n");
-                res.diag.append(run_out[..]);
-                res.diag.append("\n");
-            }
+            append_run_output(res.diag, spill[..], run_out[..]);
             break;
         }
+    }
+
+    if file_exists(spill[..]) {
+        delete_file(spill[..]);
     }
 
     let t1 = (monotonic_now().nanos as! i64) / 1000;

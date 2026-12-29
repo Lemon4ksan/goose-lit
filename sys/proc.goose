@@ -47,6 +47,7 @@ extern fn native_exec_in_dir_with_env(
     timeout_ms: i32,
 ) -> i32 = "crap_exec_in_dir_with_env";
 extern fn native_abs_path(path: const u8[:], out: u8[:]) -> i64 = "crap_abs_path";
+extern fn native_read_stdin_chunk(out: u8[:]) -> i64 = "crap_read_stdin_chunk";
 extern fn native_exec_argv_nul_to_file(
     argv_nul:   const u8[:],
     out_path:   const u8[:],
