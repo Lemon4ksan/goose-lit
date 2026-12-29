@@ -112,10 +112,6 @@ fn handle_filecheck(file_arg: const u8[:], prefix_arg: const u8[:], spill_path: 
     let ok = lit::run_filecheck(input_buf[..], test_src[..], prefix_arg, diag);
 
     if !ok {
-        if diag.len > 0 && !crap::slice_ends_with(diag[..], "\n") {
-            diag.push('\n');
-        }
-        lit::append_output_block(diag, lit::FILECHECK_INPUT_HEADER, input_buf[..]);
         write_stdout(diag[..]);
         return 1;
     }

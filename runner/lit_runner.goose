@@ -10,6 +10,7 @@ import sys.bytes;
 import sys.proc;
 import sys.time;
 import sys.config;
+import check.filecheck;
 
 struct RunDirective {
     line_no:    i64        = 0,
@@ -507,7 +508,7 @@ fn is_test_candidate(path: const u8[:], name: const u8[:]) -> bool {
     return false;
 }
 
-const FILECHECK_INPUT_HEADER: const u8[:] = "FileCheck input:\n";
+const FILECHECK_SPILL_HEADER: const u8[:] = "FileCheck input:\n";
 
 // Appends a labelled block of captured output, ending it with a newline.
 fn append_output_block(out: u8[>..]&, header: const u8[:], data: const u8[:]) {
@@ -525,11 +526,11 @@ fn append_output_block(out: u8[>..]&, header: const u8[:], data: const u8[:]) {
 // Appends the input FileCheck had read and the output the command wrote.
 fn append_run_output(out: u8[>..]&, spill_path: const u8[:], run_out: const u8[:]) {
     var spilled: u8[>..] = [];
-    if spill_path.len > 0 && file_exists(spill_path) && !crap::slice_contains(run_out, FILECHECK_INPUT_HEADER) {
+    if spill_path.len > 0 && file_exists(spill_path) && !crap::slice_contains(run_out, FILECHECK_INPUT_PREFIX) {
         read_file(spill_path, spilled);
     }
     if spilled.len > 0 {
-        append_output_block(out, FILECHECK_INPUT_HEADER, spilled[..]);
+        append_output_block(out, FILECHECK_SPILL_HEADER, spilled[..]);
     }
     if run_out.len > 0 {
         out.append("Output:\n");

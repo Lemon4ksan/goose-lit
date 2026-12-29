@@ -155,8 +155,9 @@ To run FileCheck from a standard input pipe:
 goose run sample.goose | goose-lit filecheck sample.goose
 ```
 
-When a check fails, `filecheck` prints the input it read under
-`FileCheck input:`.
+When a check fails, `filecheck` prints the last 40 lines of input it read
+under `FileCheck input (...; search started at line ...):`, marking the line
+where the search began when it falls within that window.
 
 ### Running tests
 
@@ -185,7 +186,8 @@ Discovery and execution rules:
 - Captured output and scratch buffers live in `.lit/cache/`. The runner deletes
   them after each run.
 - A failed or timed-out command reports its output under `Output:` and the
-  input `%FileCheck` had read under `FileCheck input:`.
+  input `%FileCheck` had read under `FileCheck input:` (or the last 40 lines
+  with the search-start position when `filecheck` itself reported the failure).
 
 Example output:
 

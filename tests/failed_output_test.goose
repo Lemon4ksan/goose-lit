@@ -43,7 +43,9 @@ fn main() {
 
     let miss = "// RUN: echo visible-miss | %FileCheck %s\n// CHECK: absent-pattern\n";
     assert(run_case_file(lit_bin, path, miss, out) != 0);
-    assert(count_of(out[..], "FileCheck input:") == 1);
+    assert(count_of(out[..], "FileCheck input (1 line; search started at line 1):") == 1);
+    assert(count_of(out[..], "> 1: visible-miss") == 1);
+    assert(count_of(out[..], "FileCheck input:") == 0);
     assert(count_of(out[..], "visible-miss") == 2);
 
     let hang: const u8[:] = if windows { "ping -n 30 127.0.0.1 >NUL" } else { "sleep 30" };
